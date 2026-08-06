@@ -20,10 +20,11 @@ move to the next version.
 ---
 
 ## V0.1 — Movement & Physics Fist Prototype
-- [ ] Kinematic WASD ring movement, no physics forces on the body
-- [ ] Physics-driven fist rig prototype: mouse-down attaches fist to a
-      physics target (rigidbody+joint or physics-driven IK) — evaluate
-      both approaches per `02-punch-system.md`
+- [ ] Import Mixamo rig with Humanoid rig type; confirm bone mapping is correct
+- [ ] WASD ring movement drives a target velocity, no physics forces on the body yet
+- [ ] Physics-driven fist rig built on the actual hand/forearm bones:
+      mouse-down attaches fist to a physics target (rigidbody+joint or
+      physics-driven IK) — evaluate both approaches per `02-punch-system.md`
 - [ ] Continuous force/torque application from raw mouse delta (no
       classification step of any kind)
 - [ ] Body-momentum contribution to strike force from WASD velocity
@@ -33,31 +34,47 @@ move to the next version.
 
 ## V0.2 — Active Ragdoll Body, Guard & Head Movement
 This version is broken into six sub-slices (a–f) instead of one big pass —
-see `01-version-roadmap.md` for why. Don't skip ahead to V0.2e/f until
-V0.2d's milestone check passes; guard and head movement build directly on
-the ragdoll body being solid.
+see `01-version-roadmap.md` for why. With the Mixamo rig already available,
+V0.2a is mostly setup/verification rather than building from scratch —
+the real new work starts at V0.2b, converting the wizard's passive joints
+to active (motorized) ones. Don't skip ahead to V0.2e/f until V0.2d's
+milestone check passes; guard and head movement build directly on the
+ragdoll body being solid.
 
-### V0.2a — Single Rigidbody Root Test
-- [ ] Root/hip Rigidbody (capsule placeholder, no fighter mesh needed yet)
-- [ ] WASD drives target velocity for the rigidbody (not direct kinematic movement)
-- [ ] Debug test-force button to shove the capsule
-- [ ] **Milestone check:** capsule can be walked around and knocked around, both feel readable
+### V0.2a — Ragdoll Wizard Setup & Passive Verification
+- [ ] Run Unity's Ragdoll Wizard on the Mixamo humanoid rig to
+      auto-generate Rigidbodies, colliders, and CharacterJoints
+- [ ] Manually fit/resize any collider bounds that look wrong
+- [ ] Verify passive behavior: no joint drives active yet, rig should
+      collapse/tumble convincingly under gravity and a debug shove
+- [ ] **Milestone check:** passive ragdoll falls and tumbles believably —
+      confirms mass/collider/joint-limit setup before any active work
 
-### V0.2b — Torso Joint & Recovery
-- [ ] Torso Rigidbody + single ConfigurableJoint with joint drive
+### V0.2b — Convert to Active Joints: Torso First
+- [ ] Replace/reconfigure the torso-to-hip CharacterJoint with a
+      ConfigurableJoint + joint drive (PD controller) targeting upright
 - [ ] Tune joint drive strength/damping for believable lean-and-recover
 - [ ] Debug HUD: joint deviation angle + time-to-recover readout
-- [ ] **Milestone check:** pushes from different angles produce visibly different, physically sensible stumbles
+- [ ] **Milestone check:** pushes from different angles produce visibly
+      different, physically sensible stumbles
 
 ### V0.2c — Legs & Standing Balance
-- [ ] Hip/knee joints for both legs, each with a joint drive
-- [ ] Simple two-phase alternating-step target pose driven by WASD (no full IK yet)
-- [ ] **Milestone check:** fighter can walk a full lap without falling, survives a moderate push without collapsing
+- [ ] Convert hip/knee CharacterJoints to ConfigurableJoints with joint drives
+- [ ] Target-pose stepping driven by WASD — use a matching Mixamo walk
+      clip as the target-pose source if available, otherwise a simple
+      two-phase alternating-step target
+- [ ] **Milestone check:** fighter can walk a full lap without falling,
+      survives a moderate push without collapsing
 
 ### V0.2d — Head & Full-Body Assembly
-- [ ] Head joint added, connected to torso
+- [ ] Convert remaining CharacterJoints (head, any arm joints not already
+      covered by the V0.1 fist rig) to ConfigurableJoints with drives
 - [ ] All parts unified into one `ActiveRagdollBody` component, re-tuned together
-- [ ] **Milestone check:** front/back/side push tests all produce believable stumble-and-recover from idle — the ragdoll body system itself is done here
+- [ ] Confirm V0.1's fist rig doesn't fight the new torso/leg/head drives
+      where arm joints connect to the torso
+- [ ] **Milestone check:** front/back/side push tests all produce
+      believable stumble-and-recover from idle — the ragdoll body system
+      itself is done here
 
 ### V0.2e — Guard Stances
 - [ ] Guard stance toggle (keyboard): Philly shell

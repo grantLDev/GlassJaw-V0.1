@@ -17,8 +17,12 @@ soft-lock logic from a different rig.
 - Left mouse = left fist, right mouse = right fist.
 - Core physics-driven limb rig: mouse-down attaches the fist/arm to a
   physics target (rigidbody + joint, or physics-driven IK) that mouse
-  deltas move in real time. No classification step — the limb goes where
-  the mouse drives it, at whatever speed the input produces.
+  deltas move in real time. **With a rigged Mixamo skeleton available,
+  build this directly on the actual hand/forearm bones** (add the
+  Rigidbody/joint to the existing bone transforms) rather than a
+  separate placeholder — no need to prototype the fist rig on throwaway
+  geometry first. No classification step — the limb goes where the mouse
+  drives it, at whatever speed the input produces.
 - No opponent, no damage, no guard, no active ragdoll body yet — this
   version is scoped to movement + arm physics only. This version exists
   purely to prove the physics-driven strike feels good and controllable
@@ -31,54 +35,78 @@ soft-lock logic from a different rig.
 ## V0.2 — Active Ragdoll Body, Guard & Head Movement
 This is the second highest-risk system in the project after the fist rig,
 and it's easy to underestimate because it reads as one checklist line.
-It isn't one step — it's six. Build and test the body in ascending order
-of complexity below; don't attempt the full ragdoll in one pass. Each
-sub-slice should be independently playable/testable before moving to the
-next, same as every other slice in this roadmap.
+It isn't one step — it's six. **Having a rigged Mixamo skeleton already
+removes some of this work** (bone hierarchy, mesh, proportions are done,
+and Unity's built-in Ragdoll Wizard can auto-generate colliders/joints
+from that hierarchy), but it doesn't remove the hardest part: the wizard
+produces a *passive* ragdoll (limp, no self-righting), and this project
+needs *active* joints (motorized, self-correcting toward a target pose).
+That conversion — and the tuning that comes with it — is still real work.
+Build and test the body in ascending order of complexity below; don't
+attempt full active-ragdoll tuning in one pass. Each sub-slice should be
+independently playable/testable before moving to the next, same as every
+other slice in this roadmap.
 
-### V0.2a — Single Rigidbody Root Test
-- One `Rigidbody` (a capsule placeholder is fine, no visual fighter mesh
-  needed yet) representing the fighter's root/hips.
-- WASD drives a target velocity for that rigidbody — the simplest
-  possible test of "input sets a physics target" rather than directly
-  moving a kinematic controller.
-- Apply a debug test force (a button that shoves the capsule) to confirm
-  it reacts to impact and that player input can still steer/recover it
-  afterward.
-- **Milestone check:** a single physics capsule can be walked around the
-  ring and knocked around, and both feel readable — not the full game
-  yet, just proof the core input-to-physics link works.
+### V0.2a — Ragdoll Wizard Setup & Passive Verification
+- Import the Mixamo rig with **Humanoid** rig type (not Generic) in
+  Unity's import settings — this is required for the Ragdoll Wizard and
+  keeps the door open for the Animation Rigging package later if needed.
+- Run Unity's Ragdoll Wizard (`GameObject > 3D Object > Ragdoll...`) on
+  the humanoid bone hierarchy to auto-generate `Rigidbody`s, colliders,
+  and `CharacterJoint`s for each bone. Expect to manually fit/resize a
+  few auto-generated colliders — Mixamo proportions don't always produce
+  clean collider bounds out of the box.
+- Verify the **passive** setup before touching any motor/drive code: with
+  no joint drives active, dropping the rig from a height or shoving it
+  should produce a believable limp collapse/tumble. This confirms mass
+  and collider setup is sane before adding the harder active layer on
+  top of it.
+- **Milestone check:** the passive ragdoll falls and tumbles convincingly
+  under gravity and impact — not the active system yet, just proof the
+  physical setup (colliders, masses, joint limits) is correct.
 
-### V0.2b — Torso Joint & Recovery
-- Add one torso `Rigidbody`, connected to the root via a single
-  `ConfigurableJoint` with a joint drive (PD controller) pulling it
-  upright.
+### V0.2b — Convert to Active Joints: Torso First
+- Replace (or reconfigure) the wizard's `CharacterJoint`s with
+  `ConfigurableJoint`s on the torso-to-hip connection specifically, and
+  add a joint drive (PD controller) pulling the torso toward an upright
+  target rotation. This is the actual new work the Mixamo rig doesn't
+  give you for free — the wizard's joints are passive by default.
 - Tune joint drive strength/damping until a push produces a lean/stumble
   that recovers on its own in a believable amount of time — this single
   joint is where most of the "does this feel floppy or stiff" tuning
-  work happens; get it right here before adding more joints on top of an
-  unproven baseline.
+  work happens; get it right here before converting the remaining
+  joints on top of an unproven baseline.
 - Debug HUD: joint deviation angle and time-to-recover readout.
 - **Milestone check:** pushing the torso from different angles produces a
   visibly different, physically sensible stumble each time, with zero
   authored animation.
 
 ### V0.2c — Legs & Standing Balance
-- Add hip/knee joints for both legs, each with its own joint drive.
+- Convert the hip/knee `CharacterJoint`s to `ConfigurableJoint`s with
+  joint drives, same approach as V0.2b, for both legs.
 - Extend the target-pose system so the legs step in the direction of WASD
-  input — a simple two-phase alternating-step target is enough here, it
-  does not need full IK or a polished gait yet.
+  input. If a matching Mixamo walk-cycle animation is available for this
+  rig, it's worth using as the target-pose source here instead of
+  building a stepping target from scratch — the joint drives can aim at
+  the animated pose each frame rather than a hand-coded one, which is
+  less work and likely to look more natural. A simple two-phase
+  alternating-step target is a fine fallback if no matching clip is used.
 - **Milestone check:** the fighter can walk a full lap around the ring
   under its own physics without falling over, and survives a moderate
   push without collapsing (stumbles and recovers instead).
 
 ### V0.2d — Head & Full-Body Assembly
-- Add the head joint, connect it to the torso.
-- All parts (root, torso, legs, head) now driven together as one
-  `ActiveRagdollBody` component (see `07-unity-project-structure.md`),
-  re-tuned as a whole rather than as isolated parts — joints interact
-  with each other once assembled, so expect some re-tuning even if each
-  part worked fine in isolation.
+- Convert the remaining `CharacterJoint`s (head, and any arm joints not
+  already handled by the V0.1 fist rig) to `ConfigurableJoint`s with
+  drives.
+- All parts now driven together as one `ActiveRagdollBody` component
+  (see `07-unity-project-structure.md`), re-tuned as a whole rather than
+  as isolated parts — joints interact with each other once assembled, so
+  expect some re-tuning even if each part worked fine in isolation.
+- Confirm the V0.1 fist rig and the new torso/leg/head drives don't fight
+  each other where the arm joints connect to the torso — this is the
+  first point where the two physics systems are actually part of the
+  same connected skeleton.
 - **Milestone check:** full-body push tests from the front, back, and
   each side all produce a believable stumble-and-recover from a standing
   idle pose. This is the point where "the active ragdoll body" as a
@@ -88,6 +116,7 @@ next, same as every other slice in this roadmap.
 ### V0.2e — Guard Stances
 - Guard stances: Philly shell, high guard, low guard. Toggled via keyboard
   (e.g. 1/2/3, or a held key per stance — decide based on playtesting, see
+
   `03-guard-and-movement.md`).
 - Fists now originate from the current guard's hand position, not a
   neutral idle — the fist rig's rest pose changes per stance, so strikes

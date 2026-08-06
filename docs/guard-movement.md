@@ -134,11 +134,15 @@ happening underneath is a full physics simulation.
 - Each major body part (torso, upper/lower legs, head) should be a
   `Rigidbody` connected via `ConfigurableJoint`s, each with a joint drive
   (PD controller) continuously pulling toward a target local rotation
-  supplied by a base animation or simple IK footwork cycle. This is the
-  same underlying technique as the physics-driven fist rig in
-  `02-punch-system.md`, applied to the whole body — keep the two
-  consistent in approach so they don't need two different physics
-  tuning philosophies.
+  supplied by a base animation or simple IK footwork cycle. **With a
+  rigged Mixamo skeleton, generate the starting Rigidbodies/colliders
+  via Unity's Ragdoll Wizard on the existing bone hierarchy, then convert
+  the wizard's default `CharacterJoint`s to `ConfigurableJoint`s with
+  drives** (per `01-version-roadmap.md` V0.2a/b) — don't build the joint
+  hierarchy by hand from an empty scene. This is the same underlying
+  technique as the physics-driven fist rig in `02-punch-system.md`,
+  applied to the whole body — keep the two consistent in approach so
+  they don't need two different physics tuning philosophies.
 - On impact, apply the collision impulse directly to the struck body
   part's `Rigidbody`; do not intercept it and convert it into a
   triggered animation. Let the joint drives fight the impulse and recover

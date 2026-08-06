@@ -10,6 +10,11 @@ awareness at all.
 ## Top-level folders
 ```
 Assets/
+  Models/
+    Fighter/
+      FighterRig.fbx          # Mixamo humanoid rig (import as Humanoid, not Generic)
+      Animations/              # any matching Mixamo clips used as active-ragdoll
+                                # target poses (idle, walk) — see 03-guard-and-movement.md
   Scenes/
     Ring.unity              # the fight environment scene
     Fighter.prefab           # shared fighter prefab (used for both player & AI)
@@ -18,7 +23,10 @@ Assets/
       Fighter.prefab
       FistRig_Left.prefab
       FistRig_Right.prefab
-      BodyRig_ActiveRagdoll.prefab   # torso/hip/leg/head Rigidbodies + ConfigurableJoints
+      BodyRig_ActiveRagdoll.prefab   # built on the Mixamo skeleton via Unity's Ragdoll
+                                      # Wizard, with CharacterJoints converted to
+                                      # ConfigurableJoints + drives (see 01-version-roadmap.md
+                                      # V0.2a/b) — not built from placeholder geometry
     UI/
       VignetteOverlay.prefab
       KO_RestartScreen.prefab   # minimal
