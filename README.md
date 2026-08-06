@@ -1,2 +1,2 @@
 # GlassJaw-V0.1
-Physics-driven bare-knuckle underground boxing
+Game made with Unity. Physics-driven bare-knuckle underground boxing.
