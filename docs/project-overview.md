@@ -1,12 +1,12 @@
 # GlassJaw — Project Overview
 
 ## What this game is
-A boxing game, third-person by default, where the player controls each
+A boxing game, first-person by default, where the player controls each
 fist individually by physically swinging punches with the mouse — every
 strike is fully physics-driven, no two throws are identical. No health
 bars, no stamina bars — combat state is communicated entirely through
 feel: screen vignette, movement degradation, and the physical outcome of
-hits. A fight ends in a KO. You can restart. Punches look real, actual joint movement that describes a human punch path.
+hits. A fight ends in a KO. You can restart.
 
 ## Engine & Platform
 - **Engine:** Unity (URP), C#. Physics-driven limbs are the core of the
@@ -25,12 +25,19 @@ hits. A fight ends in a KO. You can restart. Punches look real, actual joint mov
    a state machine playing back a pre-authored swing. This should feel
    closer to bare-knuckle boxing than an arcade brawler — fast,
    consequential, a little unpredictable, a little brutal.
-2. **Movement is free, striking is precise.** WASD ring movement is
-   simple and unphysical — the player should never think about it. All the
-   "physics that matters" lives in punches: path, speed, extension, where
-   they land, and how body momentum (stepping into a punch) adds to force —
-   see `02-punch-system.md` for how this mirrors Half Sword's momentum
-   model.
+2. **Movement input is free; the body is physically real.** WASD footwork
+   is simple to input — the player never manages momentum or acceleration
+   directly — but the fighter's actual body (torso, hips, legs, head) is
+   an active ragdoll underneath that input: joint motors continuously
+   pull it toward wherever WASD says it should be, and real impacts push
+   back against that, producing genuine stumbles and off-balance reactions
+   with no hand-authored reaction animation. Footwork pacing is
+   deliberately slower and less flashy than an arcade brawler — closer to
+   real bare-knuckle boxing. See `03-guard-and-movement.md`. Strikes
+   layer the same physics philosophy on top: path, speed, extension,
+   where they land, and how body momentum (stepping into a punch) adds to
+   force — see `02-punch-system.md` for how this mirrors Half Sword's
+   momentum model.
 3. **No UI bars.** Fatigue, damage capacity, and danger are shown through
    vignette, camera sway, animation, and hit reactions — never a number or
    a bar.

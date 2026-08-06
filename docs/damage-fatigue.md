@@ -30,6 +30,25 @@ a version is meant to feel like "the game."
   probability/threshold shifts gradually as accumulated damage rises,
   rather than the fighter being "fine" until a cliff edge.
 
+## Balance (separate from damage and fatigue)
+- With the whole body now an active ragdoll (see `03-guard-and-movement.md`),
+  every landed hit applies a physics impulse to the struck body part, which
+  the body's joint motors then fight to recover from. This produces
+  stumbles, twists, and off-balance staggers automatically — there is no
+  separate "trigger a stumble animation" system to build or maintain.
+- Track a lightweight `balance_deviation` value per fighter — how far the
+  active ragdoll currently is from its target pose — purely as a signal
+  other systems can read (e.g. reduced strike/footwork control while
+  badly off-balance, per `03-guard-and-movement.md`). This is a read-only
+  reflection of the physics state, not a value that itself drives the
+  reaction — the physics is the reaction; this is just exposing it for
+  other systems to react to.
+- Balance recovery (joint drive strength) should degrade somewhat with
+  fatigue, matching real boxing — a tired fighter stays off-balance
+  longer after being hit. Tune this carefully against the existing
+  fatigue-to-force degradation so the two don't compound into an
+  unrecoverable spiral too early in a fight.
+
 ## Fatigue (separate from damage)
 - Fatigue rises from the fighter's own punch output — throwing a lot of
   punches in a short window raises fatigue, independent of whether those
@@ -58,10 +77,15 @@ a version is meant to feel like "the game."
   contact point, while a solid, well-connected hit produces high impact
   velocity — the simulation itself distinguishes clean from glancing, the
   same way it distinguishes every other aspect of a strike.
-- On KO trigger: freeze input, play a physics-driven knockdown/ragdoll
-  reaction (using the same rig/physics system as strikes, so the KO
-  reaction feels continuous with everything that led up to it), transition
-  to fight-end state (see roadmap V0.8).
+- On KO trigger: freeze input, **release the active ragdoll's joint
+  drives** (the same joints that were fighting to maintain balance and
+  guard pose throughout the fight) rather than triggering a separate
+  ragdoll system — the fighter simply stops actively holding themselves
+  up, and gravity/existing momentum takes over. Because the body was
+  already a live physics simulation throughout the fight, the KO reaction
+  is continuous with everything that led up to it by construction, not a
+  separate system bolted on at the end. Transition to fight-end state
+  (see roadmap V0.8).
 
 ## Suggested internal values per fighter (not shown to player)
 - `accumulated_damage: float` — rises with every landed hit, weighted by
@@ -70,6 +94,10 @@ a version is meant to feel like "the game."
 - `ko_threshold: float` — derived from `accumulated_damage`; the impact
   force a critical hit needs to exceed to trigger a KO, shrinking as
   damage rises.
+- `balance_deviation: float` — read-only signal reflecting how far the
+  active ragdoll currently is from its target pose; consumed by
+  `03-guard-and-movement.md`'s footwork/strike-control degradation, not
+  authoritative over the physics itself.
 
 Keep these as serialized fields on the fighter's `MonoBehaviour`/
 `ScriptableObject` data so they're easy to tune live during playtesting
