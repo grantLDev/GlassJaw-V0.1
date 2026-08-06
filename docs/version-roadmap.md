@@ -9,33 +9,105 @@ the first-person combat loop is fully proven, since it reuses that same
 soft-lock logic from a different rig.
 
 ## V0.1 — Movement & Physics Fist Prototype
-- WASD ring movement: kinematic `CharacterController`, no physics forces,
-  no momentum the player has to manage. Instant, readable, simple.
+- WASD ring movement: input drives a target velocity/pose, readable and
+  effortless for the player — no momentum or acceleration curve to fight.
+  Pacing should read as realistic bare-knuckle footwork, deliberately
+  slower and less flashy than an arcade baseline (a rough tuning pass now
+  is fine; this gets refined in V0.2 alongside the active ragdoll body).
 - Left mouse = left fist, right mouse = right fist.
 - Core physics-driven limb rig: mouse-down attaches the fist/arm to a
   physics target (rigidbody + joint, or physics-driven IK) that mouse
   deltas move in real time. No classification step — the limb goes where
   the mouse drives it, at whatever speed the input produces.
-- No opponent, no damage, no guard. This version exists purely to prove
-  the physics-driven strike feels good and controllable in isolation —
-  this is the single highest-risk system in the project, closely modeled
-  on Half Sword's arm physics.
+- No opponent, no damage, no guard, no active ragdoll body yet — this
+  version is scoped to movement + arm physics only. This version exists
+  purely to prove the physics-driven strike feels good and controllable
+  in isolation — this is the single highest-risk system in the project,
+  closely modeled on Half Sword's arm physics.
 - Debug HUD: live readout of fist velocity, limb-target distance/tension,
   and current applied force — needed to tune the rig by feel, not just by
   code review.
 
-## V0.2 — Guard & Head Movement
+## V0.2 — Active Ragdoll Body, Guard & Head Movement
+This is the second highest-risk system in the project after the fist rig,
+and it's easy to underestimate because it reads as one checklist line.
+It isn't one step — it's six. Build and test the body in ascending order
+of complexity below; don't attempt the full ragdoll in one pass. Each
+sub-slice should be independently playable/testable before moving to the
+next, same as every other slice in this roadmap.
+
+### V0.2a — Single Rigidbody Root Test
+- One `Rigidbody` (a capsule placeholder is fine, no visual fighter mesh
+  needed yet) representing the fighter's root/hips.
+- WASD drives a target velocity for that rigidbody — the simplest
+  possible test of "input sets a physics target" rather than directly
+  moving a kinematic controller.
+- Apply a debug test force (a button that shoves the capsule) to confirm
+  it reacts to impact and that player input can still steer/recover it
+  afterward.
+- **Milestone check:** a single physics capsule can be walked around the
+  ring and knocked around, and both feel readable — not the full game
+  yet, just proof the core input-to-physics link works.
+
+### V0.2b — Torso Joint & Recovery
+- Add one torso `Rigidbody`, connected to the root via a single
+  `ConfigurableJoint` with a joint drive (PD controller) pulling it
+  upright.
+- Tune joint drive strength/damping until a push produces a lean/stumble
+  that recovers on its own in a believable amount of time — this single
+  joint is where most of the "does this feel floppy or stiff" tuning
+  work happens; get it right here before adding more joints on top of an
+  unproven baseline.
+- Debug HUD: joint deviation angle and time-to-recover readout.
+- **Milestone check:** pushing the torso from different angles produces a
+  visibly different, physically sensible stumble each time, with zero
+  authored animation.
+
+### V0.2c — Legs & Standing Balance
+- Add hip/knee joints for both legs, each with its own joint drive.
+- Extend the target-pose system so the legs step in the direction of WASD
+  input — a simple two-phase alternating-step target is enough here, it
+  does not need full IK or a polished gait yet.
+- **Milestone check:** the fighter can walk a full lap around the ring
+  under its own physics without falling over, and survives a moderate
+  push without collapsing (stumbles and recovers instead).
+
+### V0.2d — Head & Full-Body Assembly
+- Add the head joint, connect it to the torso.
+- All parts (root, torso, legs, head) now driven together as one
+  `ActiveRagdollBody` component (see `07-unity-project-structure.md`),
+  re-tuned as a whole rather than as isolated parts — joints interact
+  with each other once assembled, so expect some re-tuning even if each
+  part worked fine in isolation.
+- **Milestone check:** full-body push tests from the front, back, and
+  each side all produce a believable stumble-and-recover from a standing
+  idle pose. This is the point where "the active ragdoll body" as a
+  system is actually done — V0.2e/f below are just input layered on top
+  of it.
+
+### V0.2e — Guard Stances
 - Guard stances: Philly shell, high guard, low guard. Toggled via keyboard
   (e.g. 1/2/3, or a held key per stance — decide based on playtesting, see
   `03-guard-and-movement.md`).
+- Fists now originate from the current guard's hand position, not a
+  neutral idle — the fist rig's rest pose changes per stance, so strikes
+  thrown from different guards genuinely travel different paths.
+- The active ragdoll's torso target pose should visibly change per guard
+  too (posture, weight distribution) — this is a target-pose change only,
+  it should not require re-tuning the joint drives from V0.2b–d.
+- **Milestone check:** switching guard visibly changes posture without
+  breaking the balance recovery already proven in V0.2d.
+
+### V0.2f — Head Movement
 - Head movement (slip left/right, duck) layered independently of guard
   state, likely via a modifier key + mouse or WASD-adjacent input — needs
   its own decision, flagged in `03-guard-and-movement.md`.
-- Fists now originate from the current guard's hand position, not a
-  neutral idle — the physics rig's rest pose changes per stance, so
-  strikes thrown from different guards genuinely travel different paths.
-- Still no opponent. Validate that guard/head-movement inputs don't fight
-  with the physics-driven fist rig.
+- Implemented as a temporary target-pose change for the head/torso (same
+  mechanism as guard stances in V0.2e), with a brief vulnerability/
+  commitment window so it can't be spammed.
+- **Milestone check:** guard and head-movement input don't fight with
+  each other or with the physics-driven fist rig; a slip/duck has real
+  physical weight and recovery time rather than snapping instantly.
 
 ## V0.3 — Hit Volumes & Damage Model
 - Static heavy-bag-style dummy with hit zone colliders: jaw, temple, liver,
@@ -93,9 +165,12 @@ soft-lock logic from a different rig.
 - Critical-zone hits check against a KO threshold that factors in
   cumulative damage/fatigue (a fresh fighter needs a cleaner hit; a
   worn-down fighter goes down easier).
-- Ragdoll or physics-driven knockout reaction on KO trigger — the same
-  physics rig used for striking should make the knockout reaction feel
-  consistent with everything else in the game.
+- Knockout reaction: release the active ragdoll's joint drives (the same
+  ones maintaining balance/guard throughout the fight, per
+  `03-guard-and-movement.md`) rather than triggering a separate ragdoll
+  system — since the body has been physically simulated the whole fight,
+  the KO reaction falls out of the existing system rather than being a
+  new one.
 - Fight-end state machine: freeze input, trigger KO sequence.
 
 ## V0.9 — Full Loop & AI Polish

@@ -31,16 +31,47 @@ move to the next version.
 - [ ] **Milestone check:** every thrown strike genuinely looks/feels
       different from the last, with zero opponent, zero UI
 
-## V0.2 — Guard & Head Movement
+## V0.2 — Active Ragdoll Body, Guard & Head Movement
+This version is broken into six sub-slices (a–f) instead of one big pass —
+see `01-version-roadmap.md` for why. Don't skip ahead to V0.2e/f until
+V0.2d's milestone check passes; guard and head movement build directly on
+the ragdoll body being solid.
+
+### V0.2a — Single Rigidbody Root Test
+- [ ] Root/hip Rigidbody (capsule placeholder, no fighter mesh needed yet)
+- [ ] WASD drives target velocity for the rigidbody (not direct kinematic movement)
+- [ ] Debug test-force button to shove the capsule
+- [ ] **Milestone check:** capsule can be walked around and knocked around, both feel readable
+
+### V0.2b — Torso Joint & Recovery
+- [ ] Torso Rigidbody + single ConfigurableJoint with joint drive
+- [ ] Tune joint drive strength/damping for believable lean-and-recover
+- [ ] Debug HUD: joint deviation angle + time-to-recover readout
+- [ ] **Milestone check:** pushes from different angles produce visibly different, physically sensible stumbles
+
+### V0.2c — Legs & Standing Balance
+- [ ] Hip/knee joints for both legs, each with a joint drive
+- [ ] Simple two-phase alternating-step target pose driven by WASD (no full IK yet)
+- [ ] **Milestone check:** fighter can walk a full lap without falling, survives a moderate push without collapsing
+
+### V0.2d — Head & Full-Body Assembly
+- [ ] Head joint added, connected to torso
+- [ ] All parts unified into one `ActiveRagdollBody` component, re-tuned together
+- [ ] **Milestone check:** front/back/side push tests all produce believable stumble-and-recover from idle — the ragdoll body system itself is done here
+
+### V0.2e — Guard Stances
 - [ ] Guard stance toggle (keyboard): Philly shell
 - [ ] Guard stance toggle: high guard
 - [ ] Guard stance toggle: low guard
-- [ ] Physics rig rest pose changes per stance (fists start from
-      different positions/angles per guard)
+- [ ] Fist rig rest pose changes per stance
+- [ ] Active ragdoll torso target pose changes per stance (target-pose change only, no joint re-tuning)
+- [ ] **Milestone check:** switching guard changes posture without breaking V0.2d's balance recovery
+
+### V0.2f — Head Movement
 - [ ] Head movement input (slip left/right)
 - [ ] Head movement input (duck)
-- [ ] **Milestone check:** guard + head movement don't interfere with the
-      physics-driven fist rig
+- [ ] Vulnerability/commitment window so it can't be spammed
+- [ ] **Milestone check:** guard + head movement don't interfere with each other or the fist rig; slip/duck has real recovery weight
 
 ## V0.3 — Hit Volumes & Damage Model
 - [ ] Static dummy with zone colliders (jaw, temple, liver, back of head, body, arms)
