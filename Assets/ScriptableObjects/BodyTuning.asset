@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9e9a4373feaf6c743afa1a277e1e5d97, type: 3}
+  m_Name: BodyTuning
+  m_EditorClassIdentifier: Assembly-CSharp::GlassJaw.BodyTuning
+  advanceSpeed: 1.6
+  retreatSpeed: 1.2
+  lateralSpeed: 1.35
+  accelerationTime: 0.1
+  decelerationTime: 0.07
+  gravity: -18
+  groundedStick: -2
+  walkClipStrideSpeed: 0.38226476
+  turnRate: 540
+  maxTurnFromStance: 180
+  turnDeadzone: 0.15
+  strideScaleClamp: {x: 0.4, y: 2.5}
