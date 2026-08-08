@@ -1,0 +1,104 @@
+using UnityEngine;
+
+namespace GlassJaw
+{
+    /// <summary>
+    /// Tuning values for the physics-driven fist rig. Per 02-punch-system.md these get
+    /// re-tuned constantly by feel, so none of them are constants in code.
+    ///
+    /// Nothing in here describes a *kind* of punch. There are no per-archetype numbers and
+    /// there is deliberately no place to add any — these values describe the limb, not the
+    /// strike. What the limb does with them is whatever the player's input produces.
+    /// </summary>
+    [CreateAssetMenu(menuName = "GlassJaw/Punch Tuning", fileName = "PunchTuning")]
+    public class PunchTuning : ScriptableObject
+    {
+        [Header("Arm chain — joint drives holding the arm together")]
+        [Tooltip("Slerp drive spring on the shoulder joint. This is what holds the guard up " +
+                 "against gravity. Too low and the arm sags out of guard; too high and the arm " +
+                 "is a rigid stick that the fist target cannot bend.")]
+        public float shoulderSpring = 3200f;
+
+        [Tooltip("Slerp drive damper on the shoulder joint. Raise to kill oscillation.")]
+        public float shoulderDamper = 190f;
+
+        [Tooltip("Elbow spring. Kept below the shoulder so the arm folds at the elbow first — " +
+                 "an arm that bends where a real one bends is most of what sells the motion.")]
+        public float elbowSpring = 1600f;
+
+        [Tooltip("Elbow damper.")]
+        public float elbowDamper = 95f;
+
+        [Tooltip("Wrist spring. Low on purpose — the fist should be able to trail slightly " +
+                 "behind the forearm rather than being welded square to it.")]
+        public float wristSpring = 450f;
+
+        [Tooltip("Wrist damper.")]
+        public float wristDamper = 32f;
+
+        [Tooltip("Ceiling on the force any one joint drive may apply. Acts as the safety valve " +
+                 "that stops a bad spring value from launching the rig.")]
+        public float jointMaximumForce = 20000f;
+
+        [Header("Arm chain — state multipliers")]
+        [Tooltip("Drive gain multiplier while the fist is Idle (holding guard). 1 = the values " +
+                 "above as written.")]
+        public float idleGain = 1f;
+
+        [Tooltip("Drive gain multiplier while the fist is Active. Below 1 loosens the arm so " +
+                 "the fist target can actually pull it out of guard; at 1 the chain fights the " +
+                 "target and strikes feel mushy.")]
+        [Range(0f, 2f)] public float activeGain = 0.12f;
+
+        [Tooltip("Drive gain multiplier while Recovering. Above idle so the arm snaps back to " +
+                 "guard decisively rather than drifting home.")]
+        [Range(0f, 3f)] public float recoveryGain = 1.6f;
+
+        [Header("Fist target — the PD controller the mouse will drive")]
+        [Tooltip("Spring pulling the fist rigidbody toward its physics target point while " +
+                 "Active. This is the single most feel-critical number in the project: too low " +
+                 "is floaty and imprecise, too high and the mouse teleports the fist instead of " +
+                 "swinging it.")]
+        public float fistFollowSpring = 260f;
+
+        [Tooltip("Damping on that pull. Too low and the fist orbits its target instead of " +
+                 "arriving at it.")]
+        public float fistFollowDamper = 30f;
+
+        [Tooltip("Ceiling on the fist-follow force, in newtons. The arm should be able to fail " +
+                 "to reach the target — that failure is what makes a rushed input read as a " +
+                 "rushed, sloppy swing rather than a clean one.")]
+        public float fistFollowMaxForce = 900f;
+
+        [Header("Recovery")]
+        [Tooltip("Seconds after release before the fist accepts input again. 02-punch-system.md " +
+                 "flags this as an open question — it should eventually scale off the measured " +
+                 "speed/force of the strike just thrown, never off a punch 'type'.")]
+        public float recoveryTime = 0.22f;
+
+        [Header("Bodies")]
+        [Tooltip("Mass of the upper arm segment, kg.")]
+        public float upperArmMass = 2.2f;
+
+        [Tooltip("Mass of the forearm segment, kg.")]
+        public float forearmMass = 1.3f;
+
+        [Tooltip("Mass of the hand/fist, kg. Impact force is read from real physics state in " +
+                 "V0.3, so this number is literally the mass behind a punch.")]
+        public float handMass = 0.7f;
+
+        [Tooltip("Linear damping on the arm bodies. Small — this is air, not treacle.")]
+        public float linearDamping = 0.15f;
+
+        [Tooltip("Angular damping on the arm bodies.")]
+        public float angularDamping = 1.2f;
+
+        [Tooltip("Angular velocity ceiling for the arm bodies, rad/s. Unity's default of 7 " +
+                 "clamps a real punch, which quietly caps how hard anything can ever be thrown.")]
+        public float maxAngularVelocity = 60f;
+
+        [Tooltip("Physics solver iterations for the arm bodies. Higher keeps the joint chain " +
+                 "from stretching under a fast swing.")]
+        [Range(6, 40)] public int solverIterations = 18;
+    }
+}

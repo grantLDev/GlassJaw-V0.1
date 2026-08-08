@@ -22,9 +22,10 @@ move to the next version.
 ## V0.1 — Movement & Physics Fist Prototype
 - [x] Import Mixamo rig with Humanoid rig type; confirm bone mapping is correct
 - [x] WASD ring movement drives a target velocity, no physics forces on the body yet
-- [ ] Physics-driven fist rig built on the actual hand/forearm bones:
+- [x] Physics-driven fist rig built on the actual hand/forearm bones:
       mouse-down attaches fist to a physics target (rigidbody+joint or
       physics-driven IK) — evaluate both approaches per `02-punch-system.md`
+      (decision + why: `fist-rig-approach-decision.md`)
 - [ ] Continuous force/torque application from raw mouse delta (no
       classification step of any kind)
 - [ ] Body-momentum contribution to strike force from WASD velocity
