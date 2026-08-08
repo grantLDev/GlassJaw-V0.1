@@ -26,7 +26,7 @@ move to the next version.
       mouse-down attaches fist to a physics target (rigidbody+joint or
       physics-driven IK) — evaluate both approaches per `02-punch-system.md`
       (decision + why: `fist-rig-approach-decision.md`)
-- [ ] Continuous force/torque application from raw mouse delta (no
+- [x] Continuous force/torque application from raw mouse delta (no
       classification step of any kind)
 - [ ] Body-momentum contribution to strike force from WASD velocity
 - [ ] Debug HUD: fist velocity, limb-target tension, applied force

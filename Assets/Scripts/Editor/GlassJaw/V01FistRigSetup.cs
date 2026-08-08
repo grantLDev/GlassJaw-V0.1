@@ -363,6 +363,11 @@ namespace GlassJaw.EditorTools
             so.FindProperty("wristJoint").objectReferenceValue = wrist;
             so.FindProperty("targetPoint").objectReferenceValue = targetGo.transform;
 
+            // The basis pointer delta is read in: the fighter's own facing, not the chest bone's
+            // baked axes. FistRig falls back to transform.root when this is unset, so a prefab
+            // built before this field existed still behaves — but wire it explicitly.
+            so.FindProperty("stanceRoot").objectReferenceValue = root.transform;
+
             var ignoredProp = so.FindProperty("ignoredColliders");
             ignoredProp.arraySize = ignored.Length;
             for (int i = 0; i < ignored.Length; i++)
@@ -557,19 +562,24 @@ namespace GlassJaw.EditorTools
         static void Finish()
         {
             report.AppendLine(new string('=', 72));
-            report.AppendLine("Playtest for this slice (mouse-delta drive is the NEXT item, not this one):");
+            report.AppendLine("Playtest for this slice:");
             report.AppendLine("  - Press Play. Both arms should hold the boxing guard under gravity,");
             report.AppendLine("    steady, with no jitter and no drift out of pose.");
-            report.AppendLine("  - Hold LMB: the left arm's chain loosens and the fist is pulled toward");
-            report.AppendLine("    its target gizmo. The target starts parked ON the fist, so nothing");
-            report.AppendLine("    visibly moves until the target does — that is the next slice's job.");
-            report.AppendLine("    GlassJaw/V0.1/Run Fist Rig Smoke Test moves it for you and measures");
-            report.AppendLine("    whether the fist actually follows.");
-            report.AppendLine("  - Hold LMB and RMB together — the fists must be fully independent.");
-            report.AppendLine("  - While holding a button, drag that fist's FistTarget_* transform in the");
-            report.AppendLine("    scene view: the arm should follow it as a limb, bending at the elbow.");
+            report.AppendLine("  - Hold LMB and move the mouse: the left fist follows your hand 1:1 in");
+            report.AppendLine("    the plane the fighter faces, and the FASTER you move it the further");
+            report.AppendLine("    the arm extends forward. Stop moving and the arm draws back in");
+            report.AppendLine("    without releasing.");
+            report.AppendLine("  - Throw the same shape slowly and then fast: they must not look like");
+            report.AppendLine("    the same punch at two speeds. Slow reads as repositioning the guard,");
+            report.AppendLine("    fast as a strike.");
+            report.AppendLine("  - Hold LMB and RMB together — the fists must be fully independent, and");
+            report.AppendLine("    both take the same mouse motion from their own guard positions.");
+            report.AppendLine("  - Release mid-swing: the arm should be hauled back to guard and refuse");
+            report.AppendLine("    a new strike until its recovery window has passed.");
             report.AppendLine("  - Walk with WASD while holding a button: the fist should trail the body");
             report.AppendLine("    and catch up, not stay pinned rigidly in front of the chest.");
+            report.AppendLine("  - GlassJaw/V0.1/Run Fist Rig Smoke Test measures the input path, the");
+            report.AppendLine("    slow-vs-fast difference, and per-fist independence automatically.");
             report.AppendLine();
             report.AppendLine("Known V0.1 simplification: joint angular limits are Free, so the elbow can");
             report.AppendLine("be forced past where a real one stops. Correct swing/twist limits come from");

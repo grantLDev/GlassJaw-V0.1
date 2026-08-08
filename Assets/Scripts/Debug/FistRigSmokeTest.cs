@@ -223,46 +223,127 @@ namespace GlassJaw.DebugTools
             }
             report.AppendLine();
 
-            // ---- 3. does activating a fist produce force? ------------------------
-            report.AppendLine("[3] Activation — force on the fist, target offset 0.25 m forward");
+            // ---- 3. does pointer delta drive the fist? ---------------------------
+            // The input path is the whole of this slice: a delta goes in, the target moves, the
+            // PD controller answers for it. Every number below comes out of feeding deltas —
+            // nothing places the target directly, because nothing in the game can any more.
+            report.AppendLine("[3] Pointer-delta drive — 20 px/step up-and-forward, 25 steps");
             foreach (var rig in rigs)
             {
-                Vector3 rest = rig.TargetPoint.localPosition;
                 float before = FistLocalY(rig, root);
+                Vector3 fistStart = rig.Hand.worldCenterOfMass;
 
                 rig.Activate();
-                // Shove the target somewhere the fist is definitely not, so a working PD
-                // controller has no choice but to produce force. This is what mouse delta will
-                // be doing to this same value in the next slice.
-                rig.SetTargetLocalPosition(rest + new Vector3(0f, 0.15f, 0.25f));
-
-                yield return new WaitForSeconds(0.5f);
+                yield return Sweep(rig, new Vector2(0f, 20f), 25);
 
                 float peakForce = rig.AppliedForce.magnitude;
                 float speed = rig.FistVelocity.magnitude;
-                float reached = 1f - Mathf.Clamp01(rig.TargetTension / 0.25f);
+                float targetMoved = Vector3.Distance(rig.TargetPoint.position, fistStart);
+                float fistMoved = Vector3.Distance(rig.Hand.worldCenterOfMass, fistStart);
+                float reached = targetMoved > 1e-3f ? Mathf.Clamp01(fistMoved / targetMoved) : 0f;
 
                 report.AppendLine(string.Format(
-                    "    {0,-10} state={1,-10} appliedForce={2,7:0.0} N  fistSpeed={3:0.00} m/s  " +
-                    "tension={4:0.000} m  reached {5:0} % of the way",
-                    rig.name, rig.State, peakForce, speed, rig.TargetTension, reached * 100f));
+                    "    {0,-10} state={1,-10} appliedForce={2,7:0.0} N  fistSpeed={3:0.00} m/s",
+                    rig.name, rig.State, peakForce, speed));
+                report.AppendLine(string.Format(
+                    "               target moved {0:0.000} m from the guard, fist covered {1:0.000} m " +
+                    "({2:0} %)  tension={3:0.000} m",
+                    targetMoved, fistMoved, reached * 100f, rig.TargetTension));
+                report.AppendLine(string.Format(
+                    "               offset(stance) x={0:0.000} y={1:0.000} z={2:0.000} m   " +
+                    "armLength={3:0.000} m   inputVel={4:0} px/s",
+                    rig.TargetOffset.x, rig.TargetOffset.y, rig.TargetOffset.z,
+                    rig.ArmLength, rig.InputVelocity.magnitude));
 
+                if (targetMoved < 0.05f)
+                    failures.Add(rig.name + " barely moved its target under sustained pointer " +
+                                 "delta — input is not reaching the rig.");
                 if (peakForce < 1f)
                     failures.Add(rig.name + " produced no force while Active — the fist is not being driven.");
                 // The arm is allowed to fall short — 02-punch-system.md wants that — but a fist
-                // that covers almost none of the distance in half a second is not a punch.
+                // that covers almost none of the distance is not a punch.
                 if (reached < 0.5f)
-                    failures.Add(rig.name + " only closed " + (reached * 100f).ToString("0") +
-                                 "% of a 0.25 m reach in 0.5 s — the arm chain is too stiff to " +
-                                 "let the fist target move it.");
+                    failures.Add(rig.name + " only covered " + (reached * 100f).ToString("0") +
+                                 "% of the distance its target travelled — the arm chain is too " +
+                                 "stiff to let the target move it.");
 
-                rig.SetTargetLocalPosition(rest);
-                rig.Release();
-                yield return new WaitForSeconds(0.6f);
+                yield return ReturnToGuard(rig);
 
                 report.AppendLine("               after release: state=" + rig.State +
                                   "  fist y=" + FistLocalY(rig, root).ToString("0.000") +
-                                  "  (rest was " + before.ToString("0.000") + ")");
+                                  "  (rest was " + before.ToString("0.000") + ")" +
+                                  "  target back to " + rig.TargetOffset.magnitude.ToString("0.000") +
+                                  " m from guard");
+            }
+            report.AppendLine();
+
+            // ---- 4. is the drive continuous rather than classified? --------------
+            // Same total pointer distance, different speeds. If reach were a function of the
+            // gesture rather than of the motion, these would come out the same; they must not.
+            report.AppendLine("[4] Continuity — 300 px of pointer travel, delivered slow vs fast");
+            {
+                var rig = rigs[0];
+
+                rig.Activate();
+                yield return Sweep(rig, new Vector2(0f, 5f), 60);
+                float slowReach = rig.TargetOffset.z;
+                float slowRise = rig.TargetOffset.y;
+                float slowSpeed = rig.InputVelocity.magnitude;
+                yield return ReturnToGuard(rig);
+
+                rig.Activate();
+                yield return Sweep(rig, new Vector2(0f, 30f), 10);
+                float fastReach = rig.TargetOffset.z;
+                float fastRise = rig.TargetOffset.y;
+                float fastSpeed = rig.InputVelocity.magnitude;
+                float fastFistSpeed = rig.FistVelocity.magnitude;
+                yield return ReturnToGuard(rig);
+
+                report.AppendLine(string.Format(
+                    "    slow (5 px/step)   inputVel {0,6:0} px/s   forward reach {1:0.000} m   rise {2:0.000} m",
+                    slowSpeed, slowReach, slowRise));
+                report.AppendLine(string.Format(
+                    "    fast (30 px/step)  inputVel {0,6:0} px/s   forward reach {1:0.000} m   rise {2:0.000} m" +
+                    "   fist speed {3:0.00} m/s",
+                    fastSpeed, fastReach, fastRise, fastFistSpeed));
+
+                if (fastReach <= slowReach * 1.5f)
+                    failures.Add("The same pointer distance thrown fast reached " +
+                                 fastReach.ToString("0.000") + " m and thrown slow reached " +
+                                 slowReach.ToString("0.000") + " m — the speed of the input is " +
+                                 "barely changing the strike, so every swing will feel the same.");
+                if (Mathf.Abs(fastRise - slowRise) > 0.02f)
+                    failures.Add("Equal pointer travel produced different vertical offsets (" +
+                                 slowRise.ToString("0.000") + " vs " + fastRise.ToString("0.000") +
+                                 " m) — the 1:1 integration is dropping or double-counting input.");
+            }
+            report.AppendLine();
+
+            // ---- 5. do the two fists stay independent? ---------------------------
+            if (rigs.Length > 1)
+            {
+                report.AppendLine("[5] Independence — drive one fist, watch the other");
+                var driven = rigs[0];
+                var idle = rigs[1];
+
+                driven.Activate();
+                yield return Sweep(driven, new Vector2(25f, 10f), 20);
+
+                report.AppendLine(string.Format(
+                    "    {0,-10} state={1,-10} offset={2:0.000} m",
+                    driven.name, driven.State, driven.TargetOffset.magnitude));
+                report.AppendLine(string.Format(
+                    "    {0,-10} state={1,-10} offset={2:0.000} m",
+                    idle.name, idle.State, idle.TargetOffset.magnitude));
+
+                if (idle.TargetOffset.magnitude > 0.02f)
+                    failures.Add(idle.name + " moved while only " + driven.name +
+                                 " was being driven — the fists are not independent.");
+                if (idle.State != FistRig.FistState.Idle)
+                    failures.Add(idle.name + " left Idle while only " + driven.name + " was driven.");
+
+                yield return ReturnToGuard(driven);
+                report.AppendLine();
             }
 
             Finish();
@@ -313,6 +394,27 @@ namespace GlassJaw.DebugTools
 
             report.AppendLine(string.Format("      {0,-20}  {1,10:0.000} m {2,12:0.000} m",
                 label, sag[rigs[0]], sag[rigs[rigs.Length > 1 ? 1 : 0]]));
+        }
+
+        /// <summary>
+        /// Feeds pointer delta the way FistController does: one delta per physics step, banked
+        /// before the step that consumes it. Driving it per-step rather than in one lump is the
+        /// point — this slice is about continuous input, and a single large delta would not
+        /// exercise the velocity filter at all.
+        /// </summary>
+        static IEnumerator Sweep(FistRig rig, Vector2 perStep, int steps)
+        {
+            for (int i = 0; i < steps; i++)
+            {
+                rig.AddInputDelta(perStep);
+                yield return new WaitForFixedUpdate();
+            }
+        }
+
+        static IEnumerator ReturnToGuard(FistRig rig)
+        {
+            rig.Release();
+            yield return new WaitForSeconds(rig.Tuning.recoveryTime + 0.6f);
         }
 
         readonly Dictionary<Transform, Quaternion> guardPose = new Dictionary<Transform, Quaternion>();

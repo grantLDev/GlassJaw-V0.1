@@ -15,9 +15,10 @@ namespace GlassJaw
     /// is pulled toward wherever its target currently is, and whatever path it traces getting
     /// there is the punch. See 02-punch-system.md.
     ///
-    /// Slice status: this slice builds the rig and the attach/release behaviour. The target
-    /// point is currently parked at the guard rest position — the next checklist item is what
-    /// moves it from raw mouse delta.
+    /// Slice status: the target is now driven continuously from raw pointer delta, integrated
+    /// 1:1 into the plane the fighter faces, with the *speed* of that motion extending the arm.
+    /// Nothing samples the input once and decides what it was; every physics step just moves a
+    /// point and lets the PD controller and the joint chain answer for it.
     /// </summary>
     public class FistRig : MonoBehaviour
     {
@@ -40,6 +41,11 @@ namespace GlassJaw
         [Tooltip("Colliders the arm must never collide with — its own fighter's body/capsule.")]
         [SerializeField] Collider[] ignoredColliders;
 
+        [Tooltip("The basis pointer delta is interpreted in: X is the fighter's right, Y its up, " +
+                 "Z the way it faces. The fighter root, not the chest — the chest bone's axes " +
+                 "are whatever Mixamo baked into the skeleton. Falls back to transform.root.")]
+        [SerializeField] Transform stanceRoot;
+
         // Joint-space frames and rest pose, captured once so drive targets can be expressed in
         // ordinary local-rotation terms (V0.2e swaps rest poses per guard stance).
         Quaternion shoulderStart, elbowStart, wristStart;
@@ -50,6 +56,20 @@ namespace GlassJaw
         Vector3 targetVelocity;
         Vector3 appliedForce;
         bool warnedIncomplete;
+
+        // Where the target sits when the fist is in guard, and the frame that rest position and
+        // every input-driven offset from it are expressed in.
+        Transform targetParent;
+        Vector3 restTargetLocal;
+        float armLength;
+
+        // Input state. pendingInput accumulates whatever arrived since the last physics step —
+        // Update runs at frame rate and FixedUpdate does not, so deltas are banked rather than
+        // read, or a fast frame would quietly drop half the player's motion.
+        Vector2 pendingInput;
+        Vector2 inputVelocity;
+        Vector3 targetOffset;
+        Vector3 targetOffsetSmoothRef;
 
         // Physics-authoritative pose, held across the Animator's write. See ReclaimBones.
         Rigidbody[] bones;
@@ -79,6 +99,19 @@ namespace GlassJaw
 
         /// <summary>Force applied to the fist by the follow controller last physics step.</summary>
         public Vector3 AppliedForce { get { return appliedForce; } }
+
+        /// <summary>
+        /// Where the target currently sits relative to the guard, in stance space (X right,
+        /// Y up, Z the way the fighter faces). This is the entire output of the input layer —
+        /// there is no other state describing "what is being thrown".
+        /// </summary>
+        public Vector3 TargetOffset { get { return targetOffset; } }
+
+        /// <summary>Low-passed pointer velocity driving the arm right now, in pixels/second.</summary>
+        public Vector2 InputVelocity { get { return inputVelocity; } }
+
+        /// <summary>Length of this arm, shoulder to fist, measured off the skeleton at Awake.</summary>
+        public float ArmLength { get { return armLength; } }
 
         public PunchTuning Tuning { get { return tuning; } }
         public Transform TargetPoint { get { return targetPoint; } }
@@ -116,6 +149,21 @@ namespace GlassJaw
             bonePositions = new Vector3[bones.Length];
             boneRotations = new Quaternion[bones.Length];
 
+            // The target's parent is the chest, so the guard position rides the body for free —
+            // step forward and the fist is carried with you rather than left behind in world
+            // space. Input offsets are applied on top of that, never instead of it.
+            targetParent = targetPoint.parent != null ? targetPoint.parent : transform;
+            restTargetLocal = targetPoint.localPosition;
+
+            if (stanceRoot == null) stanceRoot = transform.root;
+
+            // Measured off the actual skeleton rather than authored: reach and extension are
+            // then correct for whatever rig is imported, at whatever scale, with no constant
+            // in code to go stale when the fighter model changes.
+            armLength = Vector3.Distance(upperArm.transform.position, forearm.transform.position) +
+                        Vector3.Distance(forearm.transform.position, hand.transform.position) +
+                        Vector3.Distance(hand.transform.position, hand.worldCenterOfMass);
+
             ApplyRestPose();
             ApplyGain(tuning.idleGain);
 
@@ -137,6 +185,14 @@ namespace GlassJaw
             if (!enabled || !CanActivate) return;
             State = FistState.Active;
             stateTimer = 0f;
+
+            // Every strike starts from the guard: whatever the last one left behind, or a
+            // half-finished return, is not part of this one.
+            pendingInput = Vector2.zero;
+            inputVelocity = Vector2.zero;
+            targetOffset = Vector3.zero;
+            targetOffsetSmoothRef = Vector3.zero;
+
             ApplyGain(tuning.activeGain);
         }
 
@@ -151,13 +207,21 @@ namespace GlassJaw
         }
 
         /// <summary>
-        /// Moves the physics target. The next checklist item feeds this from raw mouse delta;
-        /// until then the target stays parked and the rig is exercised by dragging it in the
-        /// scene view during play, or by walking so the body carries it.
+        /// Feeds one frame of steering input at the limb: a 2D delta in pointer units, X to the
+        /// fighter's right and Y up. Ignored unless this fist is Active.
+        ///
+        /// Deliberately a raw delta and nothing else. It is not a direction, not an intent, not
+        /// a target — nothing on this side of the call knows or can ask what the player is
+        /// trying to throw, which is what makes 06-ai-opponent.md's AI able to drive an
+        /// identical rig by generating the same deltas rather than a parallel force formula.
+        ///
+        /// Deltas accumulate until the next physics step consumes them, so calling this more
+        /// than once between FixedUpdates adds motion rather than replacing it.
         /// </summary>
-        public void SetTargetLocalPosition(Vector3 localPosition)
+        public void AddInputDelta(Vector2 delta)
         {
-            if (targetPoint != null) targetPoint.localPosition = localPosition;
+            if (!enabled || State != FistState.Active) return;
+            pendingInput += delta;
         }
 
         /// <summary>
@@ -228,8 +292,13 @@ namespace GlassJaw
 
             float dt = Time.fixedDeltaTime;
 
-            // The target rides the chest, so its own motion has to come out of the damping term
-            // or every step the player takes would read as the fist being yanked backwards.
+            // Move the target before anything reads it, so the fist is chasing this step's
+            // input rather than last step's.
+            UpdateTargetFromInput(dt);
+
+            // The target rides the chest and is also being swept by the player's own input, so
+            // its motion has to come out of the damping term — otherwise every step taken and
+            // every sweep thrown would read as the fist being yanked backwards.
             Vector3 targetNow = targetPoint.position;
             targetVelocity = (targetNow - lastTargetPosition) / Mathf.Max(dt, 1e-5f);
             lastTargetPosition = targetNow;
@@ -253,6 +322,74 @@ namespace GlassJaw
                     break;
             }
 
+        }
+
+        /// <summary>
+        /// Turns banked pointer delta into a target position, every physics step, unconditionally.
+        ///
+        /// Two things happen here and neither of them is a decision:
+        ///
+        /// 1. The delta is integrated 1:1 into the plane the fighter faces — mouse motion *is*
+        ///    arm motion, so the path the player draws is the path the target takes, including
+        ///    every hesitation, correction and mid-swing redirection in it.
+        ///
+        /// 2. The low-passed *speed* of that motion extends the arm forward. Committing to a
+        ///    sweep reaches; drifting the mouse around does not. The filter runs on the velocity
+        ///    vector rather than its magnitude specifically so that a fast scribble — which
+        ///    averages out to nearly no motion — stays a guard adjustment, while a fast
+        ///    directed sweep keeps its magnitude and extends. That falls out of the arithmetic;
+        ///    nothing here compares the input against a shape or a threshold-with-a-name.
+        ///
+        /// What kind of punch this is is never asked and could not be answered from anything in
+        /// this method. See 02-punch-system.md.
+        /// </summary>
+        void UpdateTargetFromInput(float dt)
+        {
+            Vector2 raw = pendingInput;
+            pendingInput = Vector2.zero;
+
+            if (State == FistState.Active)
+            {
+                Vector2 instantaneous = raw / Mathf.Max(dt, 1e-5f);
+                float blend = tuning.inputVelocitySmoothTime > 1e-4f
+                    ? 1f - Mathf.Exp(-dt / tuning.inputVelocitySmoothTime)
+                    : 1f;
+                inputVelocity += (instantaneous - inputVelocity) * blend;
+
+                targetOffset.x += raw.x * tuning.targetMetresPerPixel;
+                targetOffset.y += raw.y * tuning.targetMetresPerPixel;
+
+                float commitment = tuning.extensionInputSpeed > 1e-4f
+                    ? Mathf.Clamp01(inputVelocity.magnitude / tuning.extensionInputSpeed)
+                    : 0f;
+                targetOffset.z = armLength * tuning.extensionReach * commitment;
+
+                targetOffsetSmoothRef = Vector3.zero;
+            }
+            else
+            {
+                // Not being driven: slide the target home so the guard is where the next strike
+                // starts from, and so the tension readout means something during recovery.
+                inputVelocity = Vector2.zero;
+                targetOffset = Vector3.SmoothDamp(targetOffset, Vector3.zero, ref targetOffsetSmoothRef,
+                                                  Mathf.Max(1e-4f, tuning.targetReturnSmoothTime),
+                                                  Mathf.Infinity, dt);
+            }
+
+            Vector3 desired = targetParent.TransformPoint(restTargetLocal) +
+                              stanceRoot.rotation * targetOffset;
+
+            // An arm cannot reach past its own length. Clamping the target to that sphere keeps
+            // a big sweep from parking it somewhere the fist can never be — past the limit the
+            // PD controller stops being a follow and becomes a constant pull in one direction,
+            // which is the one way this could start feeling like a fixed force per input.
+            Vector3 shoulder = upperArm.transform.position;
+            Vector3 fromShoulder = desired - shoulder;
+            float limit = armLength * tuning.reachLimit;
+            if (fromShoulder.sqrMagnitude > limit * limit)
+                desired = shoulder + fromShoulder.normalized * limit;
+
+            targetPoint.position = desired;
         }
 
         /// <summary>

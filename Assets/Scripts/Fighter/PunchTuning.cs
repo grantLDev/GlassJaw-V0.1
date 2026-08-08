@@ -70,6 +70,38 @@ namespace GlassJaw
                  "rushed, sloppy swing rather than a clean one.")]
         public float fistFollowMaxForce = 900f;
 
+        [Header("Input drive — how raw pointer delta moves the fist target")]
+        [Tooltip("Metres the fist target travels per pixel of pointer delta. This is the 1:1 " +
+                 "'your mouse motion is your arm motion' gain — raise it and small flicks throw " +
+                 "wide swings, lower it and the arm needs a full sweep of the mousepad.")]
+        public float targetMetresPerPixel = 0.001f;
+
+        [Tooltip("Seconds of low-pass on the pointer *velocity vector*. Long enough that a " +
+                 "jittery hand does not read as commitment, short enough that a real sweep " +
+                 "extends the arm while it is still happening.")]
+        public float inputVelocitySmoothTime = 0.05f;
+
+        [Tooltip("Pointer speed, in pixels/second, at which the arm extends as far as it will " +
+                 "go. Below this it extends proportionally — this is the whole of how a " +
+                 "committed swing reaches further than a drift, and it knows nothing about what " +
+                 "kind of punch is being thrown.")]
+        public float extensionInputSpeed = 1200f;
+
+        [Tooltip("How far the arm extends at full pointer speed, as a fraction of its own " +
+                 "measured length. 1 would be a fully locked-out arm every time; below that " +
+                 "leaves the last of the reach to body momentum and follow-through.")]
+        [Range(0f, 1.5f)] public float extensionReach = 0.75f;
+
+        [Tooltip("Hard ceiling on how far from the shoulder the target may be placed, as a " +
+                 "fraction of arm length. Past its own reach the target stops being a place the " +
+                 "fist could be and becomes a direction the arm is yanked in.")]
+        [Range(0.2f, 1.5f)] public float reachLimit = 1f;
+
+        [Tooltip("Seconds for the target to slide back to the guard position once the fist is " +
+                 "no longer Active. Cosmetic-ish — no force is applied while Recovering — but it " +
+                 "is what the tension readout and the target gizmo show during recovery.")]
+        public float targetReturnSmoothTime = 0.1f;
+
         [Header("Recovery")]
         [Tooltip("Seconds after release before the fist accepts input again. 02-punch-system.md " +
                  "flags this as an open question — it should eventually scale off the measured " +
