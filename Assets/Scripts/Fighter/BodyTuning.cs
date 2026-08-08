@@ -44,5 +44,32 @@ namespace GlassJaw
         [Tooltip("Small downward velocity held while grounded so the controller stays seated " +
                  "on the floor collider.")]
         public float groundedStick = -2f;
+
+        [Header("Torso — the solid body the fighter's own arms cannot swing through")]
+        [Tooltip("Torso width as a fraction of the fighter's own shoulder span, measured off " +
+                 "the skeleton. Below 1 on purpose: the box wants to be the ribcage between " +
+                 "the shoulder joints, not a slab as wide as the shoulders themselves, or the " +
+                 "arms are held off the body even in guard.")]
+        [Range(0.3f, 1.4f)] public float torsoWidth = 0.78f;
+
+        [Tooltip("Torso front-to-back depth as a fraction of its width. A human chest is " +
+                 "roughly 0.6 as deep as it is wide. This is the value that decides whether a " +
+                 "hook stops against the ribs or slides across them, and it is the one to drop " +
+                 "if the guard pose ends up resting inside the box.")]
+        [Range(0.2f, 1.2f)] public float torsoDepth = 0.62f;
+
+        [Tooltip("Torso height as a fraction of the measured hips-to-neck distance. Slightly " +
+                 "under 1 so the box does not reach up into the chin and block the guard, nor " +
+                 "down past the hips where the legs are.")]
+        [Range(0.3f, 1.2f)] public float torsoHeight = 0.86f;
+
+        [Tooltip("Bounce the arms get off the torso. Zero: an arm hitting its own ribs should " +
+                 "stop dead, not spring away — a springy torso would read as the fighter " +
+                 "shoving their own punch back out.")]
+        [Range(0f, 1f)] public float torsoBounciness = 0f;
+
+        [Tooltip("Friction between the arms and the torso. Low, so an arm sweeping across the " +
+                 "chest slides rather than catching and dragging the whole swing sideways.")]
+        [Range(0f, 1f)] public float torsoFriction = 0.15f;
     }
 }

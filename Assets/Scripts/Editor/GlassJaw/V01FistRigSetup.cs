@@ -233,6 +233,15 @@ namespace GlassJaw.EditorTools
                                  bones[HumanBodyBones.RightHand],
                                  Bone(animator, HumanBodyBones.RightMiddleProximal), RightTargetName);
 
+            // Slice 5's wiring, done here as well as in its own pass: this method destroys and
+            // rebuilds both FistRigs, so a rebuild would otherwise silently un-carry the arms.
+            V01BodyMomentumSetup.Ensure(root, report, problems);
+
+            // Likewise the torso, and it has to come after the arms rather than before: the fit
+            // check measures the box against the guard-pose forearm and fist colliders, which
+            // only exist once BuildArm has run.
+            V01TorsoSetup.Ensure(root, report, problems);
+
             var controller = root.GetComponent<FistController>();
             if (controller == null) controller = root.AddComponent<FistController>();
             var cso = new SerializedObject(controller);
@@ -240,6 +249,12 @@ namespace GlassJaw.EditorTools
             cso.FindProperty("rightFist").objectReferenceValue = right;
             cso.ApplyModifiedPropertiesWithoutUndo();
             report.AppendLine("[input]      FistController wired: LMB -> left rig, RMB -> right rig");
+        }
+
+        /// <summary>Bone lookup for the other V0.1 passes — same fallback behaviour as Bone.</summary>
+        internal static Transform FindBone(Animator animator, HumanBodyBones bone)
+        {
+            return Bone(animator, bone);
         }
 
         static Transform Bone(Animator animator, HumanBodyBones bone)
@@ -470,6 +485,9 @@ namespace GlassJaw.EditorTools
             joint.rotationDriveMode = RotationDriveMode.Slerp;
             joint.enablePreprocessing = false;
             joint.enableCollision = false;
+            // FistRig applies PunchTuning.jointProjection over this at Awake, so this line only
+            // decides what a freshly built prefab is authored with. Projection was measured for
+            // body-momentum theft in slice 5 and came out clean, so it stays on.
             joint.projectionMode = JointProjectionMode.PositionAndRotation;
             joint.projectionDistance = 0.02f;
             joint.projectionAngle = 5f;
@@ -482,7 +500,13 @@ namespace GlassJaw.EditorTools
 
         // ------------------------------------------------------------------ scene
 
-        static void RefreshFighterInRingScene()
+        static void RefreshFighterInRingScene() { RefreshFighterInRingScene(report); }
+
+        /// <summary>
+        /// Replaces the Ring scene's Fighter with a fresh instance of the prefab. Shared with the
+        /// other V0.1 passes so they all leave the playable scene in the same state.
+        /// </summary>
+        internal static void RefreshFighterInRingScene(StringBuilder report)
         {
             var fighterPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(FighterPrefabPath);
             if (fighterPrefab == null || !File.Exists(RingScenePath)) return;
@@ -538,23 +562,26 @@ namespace GlassJaw.EditorTools
                 return;
             }
 
-            var active = SceneManager.GetActiveScene();
-            if (active.path != RingScenePath)
-            {
-                if (active.isDirty)
-                {
-                    // Never force a modal "save changes?" prompt on the user's open scene.
-                    var ring = EditorSceneManager.OpenScene(RingScenePath, OpenSceneMode.Additive);
-                    SceneManager.SetActiveScene(ring);
-                }
-                else
-                {
-                    EditorSceneManager.OpenScene(RingScenePath, OpenSceneMode.Single);
-                }
-            }
-
+            OpenRingScene();
             SessionState.SetBool(DebugTools.FistRigSmokeTest.SessionFlag, true);
             EditorApplication.EnterPlaymode();
+        }
+
+        /// <summary>Makes Ring the active scene without ever raising a "save changes?" modal.</summary>
+        internal static void OpenRingScene()
+        {
+            var active = SceneManager.GetActiveScene();
+            if (active.path == RingScenePath) return;
+
+            if (active.isDirty)
+            {
+                var ring = EditorSceneManager.OpenScene(RingScenePath, OpenSceneMode.Additive);
+                SceneManager.SetActiveScene(ring);
+            }
+            else
+            {
+                EditorSceneManager.OpenScene(RingScenePath, OpenSceneMode.Single);
+            }
         }
 
         // ------------------------------------------------------------------ plumbing
@@ -605,7 +632,7 @@ namespace GlassJaw.EditorTools
             else Debug.LogError("[GlassJaw] Fist rig build problems\n" + text);
         }
 
-        // Touched to force a script recompile when a marker needs picking up. Stamp: 2
+        // Touched to force a script recompile when a marker needs picking up. Stamp: 4
         [InitializeOnLoadMethod]
         static void RunOnceIfRequested()
         {

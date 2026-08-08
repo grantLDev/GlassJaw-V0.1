@@ -28,10 +28,12 @@ move to the next version.
       (decision + why: `fist-rig-approach-decision.md`)
 - [x] Continuous force/torque application from raw mouse delta (no
       classification step of any kind)
-- [ ] Body-momentum contribution to strike force from WASD velocity
-- [ ] Debug HUD: fist velocity, limb-target tension, applied force
+- [x] Body-momentum contribution to strike force from WASD velocity
+- [x] Debug HUD: fist velocity, limb-target tension, applied force
+      (`FistDebugHud`, built by `GlassJaw/V0.1/Build Debug HUD`; F1 hides it)
 - [ ] **Milestone check:** every thrown strike genuinely looks/feels
       different from the last, with zero opponent, zero UI
+      — press F1 first, the check asks for an empty screen
 
 ## V0.2 — Active Ragdoll Body, Guard & Head Movement
 This version is broken into six sub-slices (a–f) instead of one big pass —

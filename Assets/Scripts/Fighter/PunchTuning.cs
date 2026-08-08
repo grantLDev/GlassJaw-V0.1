@@ -40,6 +40,16 @@ namespace GlassJaw
                  "that stops a bad spring value from launching the rig.")]
         public float jointMaximumForce = 20000f;
 
+        [Tooltip("Joint projection: PhysX snapping a joint back together when the solver leaves " +
+                 "it stretched. On, because that is how the arm chain was built and tuned. It is " +
+                 "exposed because it was suspected of stealing body momentum — a written, " +
+                 "non-simulated chest opens a gap each step that both the solver and projection " +
+                 "close, which looked like the arm being paid twice. Measured, it is not: the " +
+                 "fist covers 0.97 of the body's ground with projection on and 0.94 with it off. " +
+                 "Turn it off if the chain oscillates under a fast swing, and re-run the body " +
+                 "momentum test when you do.")]
+        public bool jointProjection = true;
+
         [Header("Arm chain — state multipliers")]
         [Tooltip("Drive gain multiplier while the fist is Idle (holding guard). 1 = the values " +
                  "above as written.")]
@@ -101,6 +111,19 @@ namespace GlassJaw
                  "no longer Active. Cosmetic-ish — no force is applied while Recovering — but it " +
                  "is what the tension readout and the target gizmo show during recovery.")]
         public float targetReturnSmoothTime = 0.1f;
+
+        [Header("Body momentum — how much of the footwork reaches the fist")]
+        [Tooltip("Extra body velocity handed to the arm as an impulse, on top of the carry the " +
+                 "shoulder already provides. 0 is the physically neutral setting and the default: " +
+                 "an arm welded to a moving chest is already carried at exactly the body's speed " +
+                 "and needs no help to be. Raise this to " +
+                 "exaggerate footwork — the fighter's arm gets thrown ahead of the step — or use " +
+                 "it to diagnose a rig where the carry has gone missing. 02-punch-system.md flags " +
+                 "the weight of body momentum against pure arm swing as an open playtest " +
+                 "question; this is that dial. It stays a vector add either way — nothing " +
+                 "multiplies force by 'you stepped into it', so a step across the strike bends " +
+                 "it and a step away drains it, out of the same arithmetic.")]
+        [Range(0f, 2f)] public float bodyCarry = 0f;
 
         [Header("Recovery")]
         [Tooltip("Seconds after release before the fist accepts input again. 02-punch-system.md " +

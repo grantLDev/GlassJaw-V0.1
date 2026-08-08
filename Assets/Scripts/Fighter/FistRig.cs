@@ -46,6 +46,10 @@ namespace GlassJaw
                  "are whatever Mixamo baked into the skeleton. Falls back to transform.root.")]
         [SerializeField] Transform stanceRoot;
 
+        [Tooltip("The fighter's own motion, so footwork is carried through to the arm. Optional: " +
+                 "without it the limb simply is not carried by the body.")]
+        [SerializeField] BodyMomentum bodyMomentum;
+
         // Joint-space frames and rest pose, captured once so drive targets can be expressed in
         // ordinary local-rotation terms (V0.2e swaps rest poses per guard stance).
         Quaternion shoulderStart, elbowStart, wristStart;
@@ -70,6 +74,13 @@ namespace GlassJaw
         Vector2 inputVelocity;
         Vector3 targetOffset;
         Vector3 targetOffsetSmoothRef;
+
+        // Body velocity as of the last step that carried the arm. The carry is driven off the
+        // *change* since then rather than off an acceleration reading, so every metre/second the
+        // body gains is handed to the arm exactly once no matter how the physics steps land
+        // inside a frame.
+        Vector3 carriedBodyVelocity;
+        Vector3 carryDeltaV;
 
         // Physics-authoritative pose, held across the Animator's write. See ReclaimBones.
         Rigidbody[] bones;
@@ -109,6 +120,16 @@ namespace GlassJaw
 
         /// <summary>Low-passed pointer velocity driving the arm right now, in pixels/second.</summary>
         public Vector2 InputVelocity { get { return inputVelocity; } }
+
+        /// <summary>
+        /// Velocity handed to the arm by the body's own motion last physics step, in m/s. Zero
+        /// at a standstill and at a constant walk — it is only non-zero while the footwork is
+        /// changing speed or direction, which is when a step is actually being put into a punch.
+        /// </summary>
+        public Vector3 CarryDeltaV { get { return carryDeltaV; } }
+
+        /// <summary>Speed the body is carrying this limb at, in m/s. Debug/HUD readout.</summary>
+        public float BodySpeed { get { return bodyMomentum != null ? bodyMomentum.Speed : 0f; } }
 
         /// <summary>Length of this arm, shoulder to fist, measured off the skeleton at Awake.</summary>
         public float ArmLength { get { return armLength; } }
@@ -164,8 +185,12 @@ namespace GlassJaw
                         Vector3.Distance(forearm.transform.position, hand.transform.position) +
                         Vector3.Distance(hand.transform.position, hand.worldCenterOfMass);
 
+            if (bodyMomentum == null) bodyMomentum = GetComponentInParent<BodyMomentum>();
+            carriedBodyVelocity = bodyMomentum != null ? bodyMomentum.Velocity : Vector3.zero;
+
             ApplyRestPose();
             ApplyGain(tuning.idleGain);
+            ApplyProjection();
 
             if (ignoredColliders != null) IgnoreOwnBody();
 
@@ -176,7 +201,18 @@ namespace GlassJaw
         void OnValidate()
         {
             // Tuning is edited live during playtests; push spring changes through immediately.
-            if (Application.isPlaying && Complete) ApplyGain(GainForState(State));
+            if (Application.isPlaying && Complete) ApplyTuning();
+        }
+
+        /// <summary>
+        /// Re-reads everything the tuning asset controls on the joints. Called at Awake, when the
+        /// inspector is touched mid-play, and by the smoke tests when they sweep a tuning value.
+        /// </summary>
+        public void ApplyTuning()
+        {
+            if (!Complete) return;
+            ApplyGain(GainForState(State));
+            ApplyProjection();
         }
 
         /// <summary>Mouse-down (or AI equivalent): the limb goes physics-live.</summary>
@@ -292,6 +328,9 @@ namespace GlassJaw
 
             float dt = Time.fixedDeltaTime;
 
+            // Before anything else: the body's motion is the frame this whole limb lives in.
+            CarryWithBody();
+
             // Move the target before anything reads it, so the fist is chasing this step's
             // input rather than last step's.
             UpdateTargetFromInput(dt);
@@ -322,6 +361,39 @@ namespace GlassJaw
                     break;
             }
 
+        }
+
+        /// <summary>
+        /// Optional trim on how hard the body throws the arm around, applied every physics step
+        /// in every state. Off by default, and the reason it is off is worth keeping written down.
+        ///
+        /// Carrying the arm is the shoulder constraint's job, not this one's. The arm is welded
+        /// to the chest and the chest moves with the footwork, so the only way the constraint can
+        /// be satisfied is for the arm to travel at the body's speed — that *is* the
+        /// body-momentum contribution, and it arrives without a line of code running. Measured,
+        /// the fist covers 0.97 of the ground the body covers while walking in guard, which is
+        /// as close to "carried" as a spring-driven limb gets. Adding impulse on top of that
+        /// pushed it to 1.05 — past the body, which no attached arm should manage.
+        ///
+        /// So this stays as a dial rather than a mechanism: raise bodyCarry to exaggerate
+        /// footwork past what the body physically imparts. It is still a vector add, so a step
+        /// along the strike reinforces it, a step away drains it, and a step across it bends the
+        /// path — there is no test anywhere for whether the step "matched" the punch, and nowhere
+        /// to put one.
+        /// </summary>
+        void CarryWithBody()
+        {
+            if (bodyMomentum == null) { carryDeltaV = Vector3.zero; return; }
+
+            Vector3 bodyVelocity = bodyMomentum.Velocity;
+            Vector3 deltaV = (bodyVelocity - carriedBodyVelocity) * tuning.bodyCarry;
+            carriedBodyVelocity = bodyVelocity;
+            carryDeltaV = deltaV;
+
+            if (deltaV.sqrMagnitude < 1e-10f) return;
+
+            for (int i = 0; i < bones.Length; i++)
+                bones[i].AddForce(deltaV, ForceMode.VelocityChange);
         }
 
         /// <summary>
@@ -423,6 +495,24 @@ namespace GlassJaw
                 case FistState.Recovering: return tuning.recoveryGain;
                 default: return tuning.idleGain;
             }
+        }
+
+        /// <summary>
+        /// Pushes PunchTuning.jointProjection onto the chain. Lives in tuning rather than in the
+        /// joint setup because it is a suspect worth being able to switch off mid-playtest: a
+        /// written, non-simulated chest opens a gap at the shoulder every step of footwork, and
+        /// projection closing that gap by teleporting is a plausible way for the arm to end up
+        /// with momentum nobody paid for. It measured clean either way, so it stays as authored.
+        /// </summary>
+        void ApplyProjection()
+        {
+            var mode = tuning.jointProjection
+                ? JointProjectionMode.PositionAndRotation
+                : JointProjectionMode.None;
+
+            shoulderJoint.projectionMode = mode;
+            elbowJoint.projectionMode = mode;
+            wristJoint.projectionMode = mode;
         }
 
         void ApplyGain(float gain)

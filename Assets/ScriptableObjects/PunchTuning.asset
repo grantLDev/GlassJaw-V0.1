@@ -19,12 +19,14 @@ MonoBehaviour:
   wristSpring: 450
   wristDamper: 32
   jointMaximumForce: 20000
+  jointProjection: 1
   idleGain: 1
   activeGain: 0.12
   recoveryGain: 1.6
   fistFollowSpring: 260
   fistFollowDamper: 30
   fistFollowMaxForce: 900
+  bodyCarry: 0
   recoveryTime: 0.22
   upperArmMass: 2.2
   forearmMass: 1.3
